@@ -1,5 +1,5 @@
 <?php
-$appName = "php";
+$appName = "Task Manager";
 $taskTitle = "Вивчити основи PHP";
 $taskTimeEstimate = 2;
 ?>
