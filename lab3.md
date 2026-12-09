@@ -10,7 +10,7 @@
 <li class="<?= $isCompleted ? 'task-done' : 'task-pending' ?>">
 ```
 
-![](Знімокекрана2026-12-09144226.png)
+![](lab3.png)
 
 1.  ==, !=, ===, !==, <, >, <=, >=
 2. (0 == "0") - true
