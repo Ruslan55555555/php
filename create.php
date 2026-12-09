@@ -16,9 +16,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Поле Опис є обов'язковим для заповнення!";
     }
 
+    if (isset($_FILES['avatar']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
+        $maxSize = 2 * 1024 * 1024;
+        $allowed = ['jpg', 'jpeg', 'png'];
+        $extension = strtolower(pathinfo($_FILES['avatar']['name'], PATHINFO_EXTENSION));
+
+        if ($_FILES['avatar']['size'] > $maxSize) {
+            $errors[] = "Файл завеликий! Максимальний розмір — 2 МБ.";
+        }
+        if (!in_array($extension, $allowed)) {
+            $errors[] = "Недопустимий формат файлу! Дозволені лише JPG або PNG.";
+        }
+    } else {
+        $errors[] = "Будь ласка, завантажте зображення (JPG або PNG).";
+    }
+
     if (empty($errors)) {
+        $targetDir = 'uploads/';
+        if (!is_dir($targetDir)) {
+            mkdir($targetDir, 0777, true);
+        }
+        $targetFile = $targetDir . basename($_FILES['avatar']['name']);
+        move_uploaded_file($_FILES['avatar']['tmp_name'], $targetFile);
+
         echo "<pre>";
-        var_dump(compact('title', 'description', 'priority'));
+        var_dump($_POST);
+        var_dump($_FILES);
         echo "</pre>";
     }
 }
@@ -29,12 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <title>Додати завдання</title>
     <style>
-        .alert-danger {
-            color: red;
-            border: 1px solid red;
-            padding: 10px;
-            margin-bottom: 10px;
-        }
+        .alert-danger { color: red; border: 1px solid red; padding: 10px; margin-bottom: 10px; }
     </style>
 </head>
 <body>
@@ -50,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     <?php endif; ?>
 
-    <form action="create.php" method="POST">
+    <form action="create.php" method="POST" enctype="multipart/form-data">
         <label>Назва завдання:</label><br>
         <input type="text" name="title" value="<?= $title ?>"><br><br>
 
@@ -63,6 +81,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <option value="Medium" <?= $priority === 'Medium' ? 'selected' : '' ?>>Medium</option>
             <option value="High" <?= $priority === 'High' ? 'selected' : '' ?>>High</option>
         </select><br><br>
+
+        <label>Аватар (зображення):</label><br>
+        <input type="file" name="avatar" accept="image/png, image/jpeg"><br><br>
 
         <button type="submit">Зберегти</button>
     </form>
