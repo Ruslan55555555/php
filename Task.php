@@ -9,20 +9,14 @@ class Task
 
     public function __construct(
         public readonly int $id,
+        public readonly int $userId,
         private string $title,
         private bool $isCompleted = false,
         private ?string $deadline = null,
-        ?string $createdAt = null,
-        ?string $updatedAt = null,
     ) {
-        $this->initTimestamps($createdAt, $updatedAt);
-    }
-
-    // --- Геттери ---
-
-    public function getId(): int
-    {
-        return $this->id;
+        if (empty(trim($title))) {
+            throw new InvalidArgumentException('Назва завдання не може бути порожньою.');
+        }
     }
 
     public function getTitle(): string
@@ -40,8 +34,6 @@ class Task
         return $this->deadline;
     }
 
-    // --- Бізнес-методи ---
-
     public function isOverdue(): bool
     {
         if ($this->isCompleted || $this->deadline === null) {
@@ -53,7 +45,7 @@ class Task
     public function complete(): void
     {
         $this->isCompleted = true;
-        $this->touch(); // Оновлюємо мітку часу модифікації
+        $this->touch();
     }
 
     public function getStatusLabel(): string
@@ -67,29 +59,34 @@ class Task
         return 'В процесі';
     }
 
-    // --- Серіалізація / Десеріалізація ---
+    public static function fromArray(array $data): self
+    {
+        $task = new self(
+            id: (int) $data['id'],
+            userId: (int) $data['user_id'],
+            title: $data['title'],
+            isCompleted: (bool) $data['is_completed'],
+            deadline: $data['deadline'] ?? null,
+        );
+
+        $task->initTimestamps(
+            createdAt: $data['created_at'] ?? null,
+            updatedAt: $data['updated_at'] ?? null,
+        );
+
+        return $task;
+    }
 
     public function toArray(): array
     {
         return [
-            'id'          => $this->id,
-            'title'       => $this->title,
-            'isCompleted' => $this->isCompleted,
-            'deadline'    => $this->deadline,
-            'createdAt'   => $this->getCreatedAt(),
-            'updatedAt'   => $this->getUpdatedAt(),
+            'id'           => $this->id,
+            'user_id'      => $this->userId,
+            'title'        => $this->title,
+            'is_completed' => $this->isCompleted,
+            'deadline'     => $this->deadline,
+            'created_at'   => $this->getCreatedAt(),
+            'updated_at'   => $this->getUpdatedAt(),
         ];
-    }
-
-    public static function fromArray(array $data): self
-    {
-        return new self(
-            id:          (int) $data['id'],
-            title:       (string) $data['title'],
-            isCompleted: (bool) ($data['isCompleted'] ?? false),
-            deadline:    $data['deadline'] ?? null,
-            createdAt:   $data['createdAt'] ?? null,
-            updatedAt:   $data['updatedAt'] ?? null,
-        );
     }
 }

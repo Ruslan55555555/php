@@ -7,128 +7,148 @@ require_once __DIR__ . '/Exceptions.php';
 
 class TaskRepository implements TaskStorageInterface
 {
-    /** @var Task[] */
-    private array $tasks = [];
+    public function __construct(private PDO $pdo) {}
 
-    public function __construct(private string $storageFile)
+    public function findAllByUser(int $userId, int $page = 1, int $perPage = 5): array
     {
-        $this->load();
+        $offset = ($page - 1) * $perPage;
+
+        $sql = '
+            SELECT id, user_id, title, is_completed, deadline, created_at, updated_at
+            FROM tasks
+            WHERE user_id = :user_id
+            ORDER BY id DESC
+            LIMIT :limit OFFSET :offset
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+
+        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+
+        $stmt->execute();
+
+        $rows = $stmt->fetchAll();
+        return array_map(fn(array $row) => Task::fromArray($row), $rows);
     }
 
-    public function findAll(): array
+    public function countByUser(int $userId): int
     {
-        return $this->tasks;
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM tasks WHERE user_id = :user_id');
+        $stmt->execute([':user_id' => $userId]);
+        return (int) $stmt->fetchColumn();
     }
 
-    public function findById(int $id): ?Task
+    public function countCompletedByUser(int $userId): int
     {
-        foreach ($this->tasks as $task) {
-            if ($task->getId() === $id) {
-                return $task;
-            }
-        }
-        return null;
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM tasks WHERE user_id = :user_id AND is_completed = 1');
+        $stmt->execute([':user_id' => $userId]);
+        return (int) $stmt->fetchColumn();
     }
 
-    public function add(string $title, ?string $deadline = null): Task
+    public function countOverdueByUser(int $userId): int
+    {
+        $sql = '
+            SELECT COUNT(*)
+            FROM tasks
+            WHERE user_id = :user_id
+              AND is_completed = 0
+              AND deadline IS NOT NULL
+              AND deadline < NOW()
+        ';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([':user_id' => $userId]);
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function findByIdAndUser(int $id, int $userId): ?Task
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM tasks WHERE id = :id AND user_id = :user_id LIMIT 1');
+        $stmt->execute([
+            ':id'      => $id,
+            ':user_id' => $userId,
+        ]);
+
+        $row = $stmt->fetch();
+        return $row ? Task::fromArray($row) : null;
+    }
+
+    public function add(int $userId, string $title, ?string $deadline = null): Task
     {
         $errors = [];
-        $cleanTitle = trim($title);
+        $trimmedTitle = trim($title);
 
-        if ($cleanTitle === '') {
-            $errors[] = 'Назва завдання є обов\'язковою для заповнення.';
-        } elseif (mb_strlen($cleanTitle) < 3) {
-            $errors[] = 'Назва завдання повинна містити щонайменше 3 символи.';
+        if (empty($trimmedTitle)) {
+            $errors['title'] = 'Назва завдання є обов\'язковою для заповнення.';
+        } elseif (mb_strlen($trimmedTitle) < 3) {
+            $errors['title'] = 'Назва завдання має містити щонайменше 3 символи.';
         }
 
-        if ($deadline !== null && $deadline !== '') {
-            $timestamp = strtotime($deadline);
-            if ($timestamp === false) {
-                $errors[] = 'Вказано некоректну дату дедлайну.';
-            }
-        } else {
-            $deadline = null;
+        if (!empty($deadline) && strtotime($deadline) === false) {
+            $errors['deadline'] = 'Вказано некоректний формат дати дедлайну.';
         }
 
         if (!empty($errors)) {
             throw new ValidationException($errors);
         }
 
-        $task = new Task(
-            id:          $this->generateNextId(),
-            title:       $cleanTitle,
-            isCompleted: false,
-            deadline:    $deadline,
-        );
+        $sql = '
+            INSERT INTO tasks (user_id, title, is_completed, deadline, created_at)
+            VALUES (:user_id, :title, 0, :deadline, NOW())
+        ';
 
-        $this->tasks[] = $task;
-        $this->save();
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            ':user_id'  => $userId,
+            ':title'    => $trimmedTitle,
+            ':deadline' => !empty($deadline) ? $deadline : null,
+        ]);
 
-        return $task;
-    }
+        $newId = (int) $this->pdo->lastInsertId();
 
-    public function complete(int $id): bool
-    {
-        $task = $this->findById($id);
-        if ($task === null) {
-            throw new TaskNotFoundException($id);
+        $createdTask = $this->findByIdAndUser($newId, $userId);
+        if ($createdTask === null) {
+            throw new RuntimeException('Не вдалося отримати створене завдання з бази даних.');
         }
 
-        $task->complete();
-        $this->save();
-        return true;
+        return $createdTask;
     }
 
-    public function delete(int $id): bool
+    public function complete(int $id, int $userId): bool
     {
-        foreach ($this->tasks as $key => $task) {
-            if ($task->getId() === $id) {
-                unset($this->tasks[$key]);
-                $this->tasks = array_values($this->tasks);
-                $this->save();
-                return true;
+        $stmt = $this->pdo->prepare('
+            UPDATE tasks
+            SET is_completed = 1, updated_at = NOW()
+            WHERE id = :id AND user_id = :user_id
+        ');
+
+        $stmt->execute([
+            ':id'      => $id,
+            ':user_id' => $userId,
+        ]);
+
+        if ($stmt->rowCount() === 0) {
+            if ($this->findByIdAndUser($id, $userId) === null) {
+                throw new TaskNotFoundException("Завдання з ID {$id} не знайдено або воно належить іншому користувачу.");
             }
         }
 
-        throw new TaskNotFoundException($id);
+        return true;
     }
 
-    public function countCompleted(): int
+    public function delete(int $id, int $userId): bool
     {
-        return count(array_filter($this->tasks, fn(Task $t) => $t->isCompleted()));
-    }
+        $stmt = $this->pdo->prepare('DELETE FROM tasks WHERE id = :id AND user_id = :user_id');
+        $stmt->execute([
+            ':id'      => $id,
+            ':user_id' => $userId,
+        ]);
 
-    public function countOverdue(): int
-    {
-        return count(array_filter($this->tasks, fn(Task $t) => $t->isOverdue()));
-    }
-
-    private function generateNextId(): int
-    {
-        if (empty($this->tasks)) {
-            return 1;
-        }
-        return max(array_map(fn(Task $t) => $t->getId(), $this->tasks)) + 1;
-    }
-
-    private function load(): void
-    {
-        if (!file_exists($this->storageFile)) {
-            $this->tasks = [];
-            return;
+        if ($stmt->rowCount() === 0) {
+            throw new TaskNotFoundException("Неможливо видалити: завдання з ID {$id} не знайдено.");
         }
 
-        $json = file_get_contents($this->storageFile);
-        $data = json_decode($json, true) ?? [];
-        $this->tasks = array_map(fn(array $item) => Task::fromArray($item), $data);
-    }
-
-    private function save(): void
-    {
-        $data = array_map(fn(Task $t) => $t->toArray(), $this->tasks);
-        file_put_contents(
-            $this->storageFile,
-            json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-        );
+        return true;
     }
 }
