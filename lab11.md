@@ -9,11 +9,8 @@ interface TaskStorageInterface
 {
     public function findAll(): array;
     public function findById(int $id): ?Task;
-    /** @throws ValidationException */
     public function add(string $title, ?string $deadline = null): Task;
-    /** @throws TaskNotFoundException */
     public function complete(int $id): bool;
-    /** @throws TaskNotFoundException */
     public function delete(int $id): bool;
     public function countCompleted(): int;
     public function countOverdue(): int;
@@ -93,7 +90,7 @@ class Task
     public function complete(): void
     {
         $this->isCompleted = true;
-        $this->touch(); // оновлює мітку часу модифікації
+        $this->touch();
     }
 
     public function toArray(): array
@@ -188,7 +185,7 @@ try {
 } catch (Throwable $e) {
     $formErrors = ['Критичний збій обробки запиту.'];
 } finally {
-    // код тут виконується завжди
+    
 }
 ```
 
