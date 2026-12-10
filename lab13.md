@@ -1,12 +1,3 @@
-# Лабораторна робота №13. Репозиторій на базі PDO та пагінація
-
-## Мета
-
-Перевести сховище завдань із JSON-файлу на реляційну базу даних MySQL через PDO. Реалізувати клас-фабрику `Database`, оновити доменну модель `Task` (з прив'язкою до користувача), розширити інтерфейс сховища та написати `TaskRepository`, що виконує CRUD-операції виключно через підготовлені вирази, а також реалізувати посторінкову навігацію.
-
-## Фрагменти класу TaskRepository
-
-### Метод add()
 
 ```php
 public function add(int $userId, string $title, ?string $deadline = null): Task
@@ -51,7 +42,6 @@ public function add(int $userId, string $title, ?string $deadline = null): Task
 }
 ```
 
-### Метод findAllByUser()
 
 ```php
 public function findAllByUser(int $userId, int $page = 1, int $perPage = 5): array
@@ -79,7 +69,6 @@ public function findAllByUser(int $userId, int $page = 1, int $perPage = 5): arr
 }
 ```
 
-### Метод complete()
 
 ```php
 public function complete(int $id, int $userId): bool
@@ -105,8 +94,6 @@ public function complete(int $id, int $userId): bool
 }
 ```
 
-### Метод delete()
-
 ```php
 public function delete(int $id, int $userId): bool
 {
@@ -124,17 +111,9 @@ public function delete(int $id, int $userId): bool
 }
 ```
 
-## Скриншоти
+![](lab13-pagination.png)
 
-### Пагінація в браузері
-
-![Пагінація сторінок](lab13-pagination.png)
-
-### Таблиця tasks у phpMyAdmin
-
-![Огляд таблиці tasks](lab13-browse.png)
-
-## Контрольні запитання
+![](lab13-browse.png)
 
 ### 1. PDO та його переваги над mysql_* та процедурним mysqli
 
